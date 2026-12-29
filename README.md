@@ -6,7 +6,7 @@
 
 ## Live
 
-- **App (Cloudflare Pages):** https://m39-441.pages.dev
+- **App (Cloudflare Pages):** https://m39-441.pages.dev (landing) · https://m39-441.pages.dev/app/ (audit workbench)
 - **API (Cloudflare Worker):** https://m39-api.bioinformaticsengineering.workers.dev/api/health
 - **Source (GitHub):** https://github.com/Kiran-bioinfo/M39
 
@@ -46,7 +46,7 @@ m39/
 │   └── e2e.mjs              # End-to-end API + flow checks
 ├── web/                     # React + TypeScript + Vite frontend (Cloudflare Pages)
 └── worker/
-    ├── schema.sql           # D1 tables: aware_rules, audit_logs (+ synthetic seed rows)
+    ├── schema.sql           # D1 tables: aware_rules, audit_logs, surveillance_benchmarks (+ synthetic seed rows)
     ├── wrangler.toml        # Worker + D1 binding
     └── src/index.ts         # API routes, Gemma 4 chain, D1 rules engine
 ```
@@ -67,7 +67,7 @@ npm run db:local
 npm run dev:worker                   # http://127.0.0.1:8787
 
 # 4. Run Web (terminal B)
-npm run dev:web                      # http://localhost:5173
+npm run dev:web                      # http://localhost:5173 (landing) · /app/ (audit app)
 ```
 
 Smoke test the Gemma 4 chain directly:

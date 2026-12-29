@@ -239,7 +239,7 @@ Every design decision in M39 must satisfy these four pillars:
 - Never use the root `wrangler.jsonc` for Pages deploys; run Pages deploy from `dist/` or with `--config worker/wrangler.toml` for the Worker.
 
 ### Post-deploy verification (must pass)
-- `curl -fsS https://m39-api.bioinformaticsengineering.workers.dev/api/health` returns `ok: true` with both Gemma 4 models listed.
+- `curl -fsS https://m39-api.bioinformaticsengineering.workers.dev/api/health` returns `ok: true` with both Gemma 4 models listed (plus `hf:gemma-4-26b-a4b-it` only when `HF_API_TOKEN` is set).
 - `https://m39-441.pages.dev` loads with zero console errors; mismatch demo renders the critical ceftriaxone mismatch.
 - `npm run build:web` and `npm run e2e` pass locally before pushing.
 
