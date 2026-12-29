@@ -35,6 +35,7 @@
   1. `gemma-4-26b-a4b-it` (Primary — MoE for fast multimodal latency & tool calling)
   2. `gemma-4-31b-it` (Automatic fallback on HTTP `503` / timeout)
 - **FORBIDDEN (NEVER IMPORT OR CALL):** Gemini Live, Gemini Flash, Gemini Pro, Hydrogen, Ollama, OpenRouter, or any non-Gemma model. Calling any forbidden model disqualifies the submission.
+- **Approved secondary access (organizer, 2026-12-29):** when the Gemini API returns `503`, M39 may call the **same Gemma 4 model** through a free Hugging Face Inference endpoint (`google/gemma-4-26b-a4b-it`). This is never a non-Gemma model. It is **opt-in**: it runs only when the Worker secret `HF_API_TOKEN` is set, and only after both Gemini API attempts fail. The chain is shown as `gemma-4-26b-a4b-it → gemma-4-31b-it → hf:gemma-4-26b-a4b-it → deterministic kill-switch`.
 
 ---
 

@@ -22,7 +22,7 @@ WHONET is free and used by 2,300+ labs in 130+ countries, but requires trained s
 4. **Long-context workflows (262K tokens)** — feeds 40+ anonymized D1 audit logs in one pass for a ward-level trend summary.
 5. **Multilingual output** — non-diagnostic nursing checklist in **English / ગુજરાતી / हिंदी**.
 
-**Resilience chain:** `gemma-4-26b-a4b-it` (8s timeout, 1 short retry) → `gemma-4-31b-it` → **deterministic kill-switch** (cached demo extraction or manual chips + D1 validation). The app never crashes on stage, even during `503 UNAVAILABLE` spikes.
+**Resilience chain:** `gemma-4-26b-a4b-it` (8s timeout, 1 short retry) → `gemma-4-31b-it` → **optional free Hugging Face route for the same Gemma 4 model** (`hf:gemma-4-26b-a4b-it`, only when `HF_API_TOKEN` is set) → **deterministic kill-switch** (cached demo extraction or manual chips + D1 validation). The app never crashes on stage, even during `503 UNAVAILABLE` spikes. Every attempt and failure is printed to the terminal by `npm run smoke`.
 
 ## Privacy & clinical guardrails
 

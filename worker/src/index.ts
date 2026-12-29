@@ -5,6 +5,10 @@ import { fallbackChecklist, type Lang } from "./checklists";
 export interface Env {
   DB: D1Database;
   GEMINI_API_KEY: string;
+  // Optional organizer-approved secondary route: free Hugging Face Inference
+  // endpoint serving the SAME Gemma 4 model when the Gemini API returns 503.
+  // Never set in GitHub secrets; only as a Worker secret.
+  HF_API_TOKEN?: string;
 }
 
 const MODELS = ["gemma-4-26b-a4b-it", "gemma-4-31b-it"] as const;
@@ -15,6 +19,12 @@ const FALLBACK_TIMEOUT_MS = 15000;
 // Gemini API rejects manually-set deadlines shorter than 10s, so the SDK-level
 // timeout is set above that and our own race enforces the per-model budget.
 const SDK_TIMEOUT_MS = 20000;
+// Secondary free provider (Hugging Face Inference, OpenAI-compatible). Only
+// Gemma 4 models; used only after both Gemini API attempts fail.
+const HF_ENDPOINT = "https://api-inference.huggingface.co/v1/chat/completions";
+const HF_MODEL_ID = "google/gemma-4-26b-a4b-it";
+const HF_MODEL_LABEL = "hf:gemma-4-26b-a4b-it";
+const HF_BUDGET_MS = 12000;
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -167,6 +177,116 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Optional secondary provider: Hugging Face Inference (free tier), same Gemma 4
+// model. OpenAI-compatible chat completions. Only used when HF_API_TOKEN is set
+// and both Gemini API attempts failed (503 / timeout).
+// ---------------------------------------------------------------------------
+
+type HfCall = { name: string; args: Record<string, unknown>; id?: string };
+
+function lowerSchemaTypes(value: unknown): unknown {
+  if (typeof value === "string") {
+    const upper = value.toUpperCase();
+    if (upper === "OBJECT" || upper === "STRING" || upper === "ARRAY" || upper === "NUMBER" || upper === "BOOLEAN") {
+      return upper.toLowerCase();
+    }
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(lowerSchemaTypes);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = lowerSchemaTypes(v);
+    return out;
+  }
+  return value;
+}
+
+function buildHfMessages(contents: any[], systemInstruction: unknown): { role: string; content: unknown }[] {
+  const messages: { role: string; content: unknown }[] = [];
+  const sys =
+    typeof systemInstruction === "string"
+      ? systemInstruction
+      : systemInstruction && (systemInstruction as any).parts
+        ? (systemInstruction as any).parts.map((p: any) => p.text ?? "").join("\n")
+        : "";
+  if (sys) messages.push({ role: "system", content: sys });
+  for (const item of contents ?? []) {
+    const role = item.role === "model" ? "assistant" : "user";
+    const parts: any[] = Array.isArray(item.parts) ? item.parts : [];
+    const content: any[] = [];
+    for (const p of parts) {
+      if (typeof p.text === "string") content.push({ type: "text", text: p.text });
+      else if (p.inlineData?.data) {
+        content.push({
+          type: "image_url",
+          image_url: { url: `data:${p.inlineData.mimeType || "image/png"};base64,${p.inlineData.data}` },
+        });
+      }
+    }
+    if (content.length) messages.push({ role, content });
+  }
+  return messages;
+}
+
+async function hfGenerateContent(env: Env, opts: any): Promise<{ text?: string; functionCalls?: HfCall[] }> {
+  const token = env.HF_API_TOKEN;
+  if (!token) throw Object.assign(new Error("HF_API_TOKEN not configured"), { status: 401 });
+  const config = opts.config ?? {};
+  const body: Record<string, unknown> = {
+    model: HF_MODEL_ID,
+    messages: buildHfMessages(opts.contents ?? [], config.systemInstruction),
+    temperature: config.temperature ?? 0,
+    max_tokens: 1200,
+  };
+  const decls = config.tools?.[0]?.functionDeclarations;
+  if (Array.isArray(decls) && decls.length) {
+    body.tools = decls.map((d: any) => ({
+      type: "function",
+      function: {
+        name: d.name,
+        description: d.description ?? "",
+        parameters: lowerSchemaTypes(d.parameters ?? { type: "object", properties: {} }),
+      },
+    }));
+  }
+  if (config.responseMimeType === "application/json") body.response_format = { type: "json_object" };
+
+  const res = await fetch(HF_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = (await res.text()).slice(0, 200);
+    throw Object.assign(new Error(`HF inference ${res.status}: ${text}`), { status: res.status });
+  }
+  const data: any = await res.json();
+  const msg = data?.choices?.[0]?.message ?? {};
+  let text = "";
+  if (typeof msg.content === "string") text = msg.content;
+  else if (Array.isArray(msg.content)) text = msg.content.map((p: any) => p.text ?? "").join("");
+  const functionCalls: HfCall[] = (msg.tool_calls ?? []).map((tc: any) => {
+    let args: Record<string, unknown> = {};
+    try {
+      args = JSON.parse(tc.function?.arguments ?? "{}");
+    } catch {
+      args = {};
+    }
+    return { name: tc.function?.name ?? "", args, id: tc.id };
+  });
+  return { text: text.trim() || undefined, functionCalls: functionCalls.length ? functionCalls : undefined };
+}
+
+function makeHfClient(env: Env): GoogleGenAI {
+  // Adapter so every existing call site can keep using ai.models.generateContent().
+  return {
+    models: {
+      generateContent: (opts: any) => hfGenerateContent(env, opts),
+    },
+  } as unknown as GoogleGenAI;
+}
+
 async function runGemmaChain<T>(
   env: Env,
   fn: (ai: GoogleGenAI, model: string) => Promise<T>
@@ -202,6 +322,26 @@ async function runGemmaChain<T>(
         }
         break;
       }
+    }
+  }
+  // Secondary provider: free Hugging Face Inference endpoint for the SAME
+  // Gemma 4 model, only when configured and only after Gemini API failed.
+  if (env.HF_API_TOKEN) {
+    const t0 = Date.now();
+    try {
+      const ai = makeHfClient(env);
+      const value = await withTimeout(fn(ai, HF_MODEL_LABEL), HF_BUDGET_MS);
+      attempts.push({ model: HF_MODEL_LABEL, ok: true, ms: Date.now() - t0 });
+      return { ok: true, value, model: HF_MODEL_LABEL, attempts };
+    } catch (err: any) {
+      const status = typeof err?.status === "number" ? err.status : undefined;
+      attempts.push({
+        model: HF_MODEL_LABEL,
+        ok: false,
+        status,
+        error: String(err?.message ?? err).slice(0, 160),
+        ms: Date.now() - t0,
+      });
     }
   }
   return { ok: false, attempts };
@@ -423,13 +563,16 @@ async function runFunctionCalling(
 
   // Tool round reuses the model that succeeded for extraction, with a tight budget
   // so a flaky API can never stall the live demo. Failure is non-fatal.
-  const model = preferredModel && (MODELS as readonly string[]).includes(preferredModel) ? preferredModel : PRIMARY_MODEL;
+  const model =
+    preferredModel && ([...MODELS, HF_MODEL_LABEL] as string[]).includes(preferredModel)
+      ? preferredModel
+      : PRIMARY_MODEL;
   const attempts: Attempt[] = [];
   let r1: Awaited<ReturnType<GoogleGenAI["models"]["generateContent"]>> | null = null;
   for (let i = 0; i < 2 && !r1; i++) {
     const t0 = Date.now();
     try {
-      const ai = makeClient(env.GEMINI_API_KEY);
+      const ai = model === HF_MODEL_LABEL ? makeHfClient(env) : makeClient(env.GEMINI_API_KEY);
       r1 = await withTimeout(
         ai.models.generateContent({
           model,
@@ -485,7 +628,7 @@ async function runFunctionCalling(
 
   // Second turn with tool results (must use the same model that issued the calls).
   try {
-    const ai = makeClient(env.GEMINI_API_KEY);
+    const ai = firstModel === HF_MODEL_LABEL ? makeHfClient(env) : makeClient(env.GEMINI_API_KEY);
     const r2 = await withTimeout(
       ai.models.generateContent({
         model: firstModel,
@@ -547,7 +690,10 @@ async function handleAnalyze(request: Request, env: Env): Promise<Response> {
     if (result.ok && result.extraction) {
       extraction = result.extraction;
       modelUsed = result.model ?? null;
-      mode = result.model === FALLBACK_MODEL ? "fallback" : "live";
+      mode =
+        result.model === FALLBACK_MODEL || String(result.model).startsWith("hf:")
+          ? "fallback"
+          : "live";
     }
   }
 
@@ -771,7 +917,11 @@ ${contextLines.join("\n")}`;
 
   return json({
     ok: true,
-    mode: result.ok ? (result.model === FALLBACK_MODEL ? "fallback" : "live") : "kill-switch",
+    mode: result.ok
+      ? result.model === FALLBACK_MODEL || String(result.model).startsWith("hf:")
+        ? "fallback"
+        : "live"
+      : "kill-switch",
     model_used: result.ok ? result.model : "kill-switch: deterministic SQL aggregation",
     model_chain: result.attempts,
     logs_in_context: rows.length,
@@ -828,7 +978,11 @@ Rules: NEVER diagnose, prescribe, or advise changing antibiotics. Only factual v
   return json({
     ok: true,
     language,
-    mode: result.ok ? (result.model === FALLBACK_MODEL ? "fallback" : "live") : "kill-switch",
+    mode: result.ok
+      ? result.model === FALLBACK_MODEL || String(result.model).startsWith("hf:")
+        ? "fallback"
+        : "live"
+      : "kill-switch",
     model_used: result.ok ? result.model : "kill-switch: deterministic templates",
     items: result.ok && result.value ? result.value : fallback,
   });
@@ -840,7 +994,14 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/api/health") {
-        return json({ ok: true, service: "m39-api", models: MODELS, primary: PRIMARY_MODEL, fallback: FALLBACK_MODEL });
+        return json({
+          ok: true,
+          service: "m39-api",
+          models: [...MODELS, ...(env.HF_API_TOKEN ? [HF_MODEL_LABEL] : [])],
+          primary: PRIMARY_MODEL,
+          fallback: FALLBACK_MODEL,
+          hf_fallback_enabled: Boolean(env.HF_API_TOKEN),
+        });
       }
       if (url.pathname === "/api/analyze" && request.method === "POST") return await handleAnalyze(request, env);
       if (url.pathname === "/api/commit" && request.method === "POST") return await handleCommit(request, env);
