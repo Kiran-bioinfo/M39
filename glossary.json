@@ -1,0 +1,8 @@
+{
+  "CLSI M39": "A standard rulebook for building hospital germ-resistance tables (counts only a patient's first sample and warns if fewer than 30 samples exist).",
+  "WHO AWaRe": "WHO's traffic-light grouping of antibiotics: Access (common/safer), Watch (use carefully), Reserve (last resort).",
+  "WHONET": "Free desktop software used by hospitals worldwide to track antibiotic resistance, but it requires manual typing on Windows.",
+  "R / S / I": "Lab test results: Resistant (drug likely won't work), Sensitive (drug works), Intermediate (borderline).",
+  "INN": "The standard generic medicine name (e.g., ceftriaxone instead of a brand name like Monocef).",
+  "SHA-256 Hash": "A one-way scramble done on your device so patient IDs are never sent to external servers."
+}
