@@ -3,14 +3,229 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>M39 — Antibiotic Stewardship Audit Layer · Gemma 4</title>
+    <title>M39 · Catch resistant prescriptions before the next dose</title>
     <meta
       name="description"
-      content="M39 is an open-source, non-diagnostic antibiotic stewardship and WHONET accessibility layer powered by Gemma 4."
+      content="M39 reads a printed culture report and a printed prescription together, flags drugs the lab marked Resistant, and exports WHONET-ready rows. Open source, non-diagnostic, powered by Gemma 4."
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Familjen+Grotesk:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/home.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav">
+      <div class="wrap nav__inner">
+        <a class="logo" href="/" aria-label="M39 home">
+          <span class="logo__mark" aria-hidden="true">M</span><span>M39</span>
+        </a>
+        <nav aria-label="Primary">
+          <ul class="nav__links">
+            <li><a href="#approach">Approach</a></li>
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#guardrails">Guardrails</a></li>
+            <li><a href="#log">Log</a></li>
+          </ul>
+        </nav>
+        <a class="btn btn--dark nav__cta" href="/app/">Open the app</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="wrap hero__grid">
+          <div>
+            <h1 class="display">
+              Catching resistant prescriptions <em>before the next dose</em>
+            </h1>
+            <p class="lead">
+              M39 reads a printed culture report and a printed prescription side by side, flags every drug the lab
+              already marked Resistant, and writes the result as a WHONET row.
+            </p>
+            <div class="hero__actions">
+              <a class="btn btn--blue" href="/app/">Run the demo audit</a>
+              <a class="btn btn--ghost" href="https://github.com/Kiran-bioinfo/M39">Read the source</a>
+            </div>
+          </div>
+          <figure class="hero__docs" aria-label="Demo inputs: a culture report and a prescription">
+            <img class="doc doc--cs" src="/fixtures/mismatch_cs.png" width="820" height="700" alt="Printed culture and sensitivity report showing E. coli resistant to ceftriaxone" />
+            <img class="doc doc--rx" src="/fixtures/mismatch_rx.png" width="820" height="620" alt="Printed prescription for Monocef, a ceftriaxone brand" />
+            <figcaption class="flag">
+              <span class="flag__dot" aria-hidden="true"></span>
+              Monocef → ceftriaxone · lab result <strong>R</strong>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="strip" aria-label="Standards M39 follows">
+        <div class="wrap strip__inner">
+          <p>Built on open standards</p>
+          <ul>
+            <li>WHO AWaRe</li>
+            <li>CLSI M39</li>
+            <li>WHONET</li>
+            <li>Gemma 4</li>
+            <li>Cloudflare D1</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="approach" class="section">
+        <div class="wrap split">
+          <p class="eyebrow">Our approach</p>
+          <div>
+            <h2 class="h2">An intake layer for the surveillance hospitals already run</h2>
+            <p class="body">
+              WHONET is free and used by more than 2,300 labs, but every row is hand-typed into a Windows desktop app
+              by trained staff. Outside tertiary centres, the lab report and the prescription travel on separate paper,
+              so nobody compares them. M39 does that comparison at the ward, then hands clean records to the system you
+              already use.
+            </p>
+            <a class="link" href="https://github.com/Kiran-bioinfo/M39/blob/main/docs/PRD.md">Read the product brief</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="stakes" aria-labelledby="stakes-title">
+        <div class="wrap">
+          <h2 id="stakes-title" class="eyebrow eyebrow--light">What's at stake</h2>
+          <div class="stakes__grid">
+            <div class="stat">
+              <p class="stat__num">1.14m</p>
+              <p class="stat__label">Deaths directly caused by bacterial antimicrobial resistance in 2021</p>
+            </div>
+            <div class="stat">
+              <p class="stat__num">39m</p>
+              <p class="stat__label">Deaths forecast from resistance between 2025 and 2050 without action</p>
+            </div>
+            <div class="stat">
+              <p class="stat__num">70%</p>
+              <p class="stat__label">Share of antibiotic use the UN wants from the WHO Access group by 2030</p>
+            </div>
+          </div>
+          <p class="stakes__src">
+            Sources: GRAM Project, <cite>The Lancet</cite>, Sept 2024; UN General Assembly political declaration on AMR, 2024.
+          </p>
+        </div>
+      </section>
+
+      <section id="how" class="section section--cream">
+        <div class="wrap">
+          <div class="split split--head">
+            <p class="eyebrow">How it works</p>
+            <div>
+              <h2 class="h2">Five things Gemma 4 does, one thing it never does</h2>
+              <p class="body">
+                The model reads and explains. Rules, tiers and counts come from the database, so the answer doesn't
+                change between runs.
+              </p>
+            </div>
+          </div>
+          <ol class="cards">
+            <li class="card">
+              <p class="card__tag">Multimodal reading</p>
+              <h3 class="h4">Two photos, one cross-check</h3>
+              <p>One call reads the report and the prescription, picks up R, S and I, and maps brands like Monocef to the generic name.</p>
+            </li>
+            <li class="card">
+              <p class="card__tag">Structured output</p>
+              <h3 class="h4">Staff confirm every field</h3>
+              <p>Results arrive as editable chips. Nothing is saved until a person checks the organism, drug and result.</p>
+            </li>
+            <li class="card">
+              <p class="card__tag">Function calling</p>
+              <h3 class="h4">Rules from D1, not memory</h3>
+              <p>The model calls <code>check_stewardship_rules</code> to fetch the AWaRe tier and local resistance counts.</p>
+            </li>
+            <li class="card">
+              <p class="card__tag">Long context</p>
+              <h3 class="h4">A ward trend in one pass</h3>
+              <p>Forty or more anonymised audit rows go in together and come back as a plain summary for the stewardship meeting.</p>
+            </li>
+            <li class="card">
+              <p class="card__tag">Multilingual</p>
+              <h3 class="h4">English, ગુજરાતી, हिंदी</h3>
+              <p>A nursing checklist in the language the ward speaks. It lists what to check, never what to prescribe.</p>
+            </li>
+            <li class="card card--blue">
+              <p class="card__tag">If the model is down</p>
+              <h3 class="h4">The audit still runs</h3>
+              <p>26B, then 31B, then an optional Hugging Face route, then manual entry with the same D1 checks. A 503 never blocks the ward.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="guardrails" class="section">
+        <div class="wrap split">
+          <p class="eyebrow">Guardrails</p>
+          <div>
+            <h2 class="h2">Patient IDs stay on the device</h2>
+            <dl class="rules">
+              <div>
+                <dt>Hashed in the browser</dt>
+                <dd>SHA-256 of MRN plus organism is computed locally. The MRN never reaches the server or the model.</dd>
+              </div>
+              <div>
+                <dt>First isolate only</dt>
+                <dd>A unique isolate hash enforces CLSI M39 deduplication. A repeat save shows a warning instead of a second count.</dd>
+              </div>
+              <div>
+                <dt>Small samples flagged</dt>
+                <dd>Any organism and drug pair with fewer than 30 isolates is marked statistically unreliable.</dd>
+              </div>
+              <div>
+                <dt>Traceable</dt>
+                <dd>Each record can carry the paper register reference it came from.</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="quote">
+        <div class="wrap">
+          <blockquote>
+            <p>
+              M39 doesn't diagnose, prescribe or suggest a different antibiotic. It points at a mismatch between two
+              pieces of paper and asks a person to look.
+            </p>
+          </blockquote>
+        </div>
+      </section>
+
+      <section id="log" class="section">
+        <div class="wrap">
+          <div class="log__head">
+            <h2 class="h2">Build log</h2>
+            <a class="link" href="https://github.com/Kiran-bioinfo/M39/commits/main">All commits</a>
+          </div>
+          <ul class="log">
+            <li><time datetime="2026-12-29">29.12.26</time><span>Optional Hugging Face route for the same Gemma 4 model on 503</span></li>
+            <li><time datetime="2026-12-29">29.12.26</time><span>GitHub main now deploys the Worker, D1 schema and Pages together</span></li>
+            <li><time datetime="2026-12-29">29.12.26</time><span>Gemma 4 Worker API, D1 schema and the React audit workbench</span></li>
+            <li><time datetime="2026-12-29">29.12.26</time><span>Docs, glossary, de-identified fixtures and tooling</span></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer__grid">
+        <p class="footer__line">Open-source stewardship tooling for wards that still run on paper.</p>
+        <ul class="footer__links">
+          <li><a href="/app/">Audit app</a></li>
+          <li><a href="https://github.com/Kiran-bioinfo/M39">GitHub</a></li>
+          <li><a href="https://m39-api.bioinformaticsengineering.workers.dev/api/health">API status</a></li>
+        </ul>
+        <p class="footer__fine">Non-diagnostic audit aid. Demo images contain no patient data.</p>
+      </div>
+    </footer>
   </body>
 </html>
