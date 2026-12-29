@@ -16,13 +16,11 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git for SHA-256 repository
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          # Resolve the branch ref rather than a just-pushed SHA that may not be
-          # visible to the runner's git backend yet.
-          ref: ${{ github.ref_name }}
-          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
