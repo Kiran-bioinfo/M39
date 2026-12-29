@@ -21,8 +21,10 @@ const FALLBACK_TIMEOUT_MS = 15000;
 const SDK_TIMEOUT_MS = 20000;
 // Secondary free provider (Hugging Face Inference, OpenAI-compatible). Only
 // Gemma 4 models; used only after both Gemini API attempts fail.
-const HF_ENDPOINT = "https://api-inference.huggingface.co/v1/chat/completions";
-const HF_MODEL_ID = "google/gemma-4-26b-a4b-it";
+// HF Inference Providers router (the legacy api-inference host no longer resolves).
+// Model id is case-sensitive on the HF API.
+const HF_ENDPOINT = "https://router.huggingface.co/v1/chat/completions";
+const HF_MODEL_ID = "google/gemma-4-26B-A4B-it";
 const HF_MODEL_LABEL = "hf:gemma-4-26b-a4b-it";
 const HF_BUDGET_MS = 12000;
 

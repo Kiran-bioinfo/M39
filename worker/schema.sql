@@ -1,4 +1,5 @@
 -- M39 — Cloudflare D1 (SQLite) schema
+-- All statements are additive/idempotent so the deploy workflow can re-run on every push.
 -- CLSI M39 first-isolate deduplication is enforced by audit_logs.isolate_hash UNIQUE.
 
 CREATE TABLE IF NOT EXISTS aware_rules (
@@ -24,26 +25,53 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_org_drug ON audit_logs (organism, generic_drug);
 
+-- Public surveillance benchmarks (GUJSAR 2025, ICMR AMRSN 2025) for contextual display.
+CREATE TABLE IF NOT EXISTS surveillance_benchmarks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  organism TEXT NOT NULL,
+  generic_drug TEXT NOT NULL,
+  susceptibility_pct REAL NOT NULL,
+  context TEXT NOT NULL,
+  UNIQUE (source, organism, generic_drug)
+);
+
 -- WHO AWaRe tiers (deterministic reference data; not model memory).
 INSERT OR IGNORE INTO aware_rules (generic_drug, aware_tier, notes) VALUES
-  ('amoxicillin', 'Access', 'Aminopenicillin'),
+  ('amoxicillin', 'Access', 'Penicillin; narrow-spectrum first-line beta-lactam'),
   ('amoxicillin-clavulanate', 'Access', 'Beta-lactam/beta-lactamase inhibitor'),
-  ('amikacin', 'Access', 'Aminoglycoside'),
+  ('ampicillin', 'Access', 'Access beta-lactam'),
+  ('amikacin', 'Access', 'Aminoglycoside; retains higher Gram-negative activity'),
   ('gentamicin', 'Access', 'Aminoglycoside'),
-  ('nitrofurantoin', 'Access', 'Urinary tract agent'),
+  ('nitrofurantoin', 'Access', 'Nitrofuran; first-line oral option for lower UTI'),
   ('doxycycline', 'Access', 'Tetracycline'),
   ('cotrimoxazole', 'Access', 'Sulfonamide + trimethoprim'),
-  ('ceftriaxone', 'Watch', '3rd-generation cephalosporin'),
+  ('metronidazole', 'Access', 'Nitroimidazole; anaerobic coverage'),
+  ('ceftriaxone', 'Watch', '3rd-generation cephalosporin; stewardship target'),
   ('cefotaxime', 'Watch', '3rd-generation cephalosporin'),
-  ('ceftazidime', 'Watch', '3rd-generation cephalosporin'),
+  ('ceftazidime', 'Watch', 'Anti-pseudomonal 3rd-generation cephalosporin'),
+  ('cefixime', 'Watch', 'Oral 3rd-generation cephalosporin'),
   ('ciprofloxacin', 'Watch', 'Fluoroquinolone'),
   ('levofloxacin', 'Watch', 'Fluoroquinolone'),
   ('azithromycin', 'Watch', 'Macrolide'),
-  ('meropenem', 'Watch', 'Carbapenem'),
+  ('meropenem', 'Watch', 'Carbapenem; critical hospital agent'),
   ('piperacillin-tazobactam', 'Watch', 'Anti-pseudomonal penicillin + inhibitor'),
   ('vancomycin', 'Watch', 'Glycopeptide'),
   ('colistin', 'Reserve', 'Last-resort polymyxin'),
-  ('linezolid', 'Reserve', 'Last-resort oxazolidinone');
+  ('linezolid', 'Reserve', 'Last-resort oxazolidinone'),
+  ('ceftazidime-avibactam', 'Reserve', 'Last-resort beta-lactam/BLI for MDR Enterobacterales'),
+  ('tigecycline', 'Reserve', 'Last-resort glycylcycline');
+
+INSERT OR IGNORE INTO surveillance_benchmarks (source, organism, generic_drug, susceptibility_pct, context) VALUES
+  ('GUJSAR 2025 (Gujarat)', 'Escherichia coli', 'ciprofloxacin', 21.0, 'Urinary isolates: 79% ineffective across 22 Gujarat hospitals'),
+  ('GUJSAR 2025 (Gujarat)', 'Escherichia coli', 'nitrofurantoin', 85.0, 'Urinary isolates: 85% effective across 22 Gujarat hospitals'),
+  ('GUJSAR 2025 (Gujarat)', 'Klebsiella pneumoniae', 'meropenem', 36.0, 'Bloodstream isolates: 64% carbapenem resistance'),
+  ('GUJSAR 2025 (Gujarat)', 'Acinetobacter baumannii', 'meropenem', 16.0, 'ICU isolates: 84% carbapenem resistance'),
+  ('ICMR AMRSN 2025 (India)', 'Escherichia coli', 'ceftriaxone', 11.5, 'Secondary-care Category III hospitals (39.8% Cat I -> 11.5% Cat III)'),
+  ('ICMR AMRSN 2025 (India)', 'Escherichia coli', 'cefotaxime', 18.4, 'Tertiary-care hospitals'),
+  ('ICMR AMRSN 2025 (India)', 'Escherichia coli', 'nitrofurantoin', 79.1, 'Urine isolates national average'),
+  ('ICMR AMRSN 2025 (India)', 'Klebsiella pneumoniae', 'piperacillin-tazobactam', 29.2, 'Tertiary-care hospitals'),
+  ('ICMR AMRSN 2025 (India)', 'Acinetobacter baumannii', 'meropenem', 8.9, '91.1% carbapenem resistance among revived isolates');
 
 -- Synthetic, de-identified surveillance baseline rows used to demonstrate
 -- CLSI M39 n < 30 reliability flags and long-context trend summaries.

@@ -40,7 +40,10 @@ console.log(`\nM39 E2E against ${BASE}\n`);
 console.log("1) /api/health");
 const health = await req("/api/health");
 check("returns ok", health.status === 200 && health.body?.ok === true);
-check("uses only Gemma 4 models", JSON.stringify(health.body?.models ?? []) === JSON.stringify(["gemma-4-26b-a4b-it", "gemma-4-31b-it"]));
+const expectedModels = health.body?.hf_fallback_enabled
+  ? ["gemma-4-26b-a4b-it", "gemma-4-31b-it", "hf:gemma-4-26b-a4b-it"]
+  : ["gemma-4-26b-a4b-it", "gemma-4-31b-it"];
+check("uses only Gemma 4 models", JSON.stringify(health.body?.models ?? []) === JSON.stringify(expectedModels), JSON.stringify(health.body?.models));
 
 // 2. Rules engine
 console.log("2) /api/rules deterministic D1 lookup");
