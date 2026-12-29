@@ -1,0 +1,12 @@
+name = "m39-api"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Non-secret configuration only. GEMINI_API_KEY is set via `wrangler secret put` (or .dev.vars locally).
+
+[[d1_databases]]
+binding = "DB"
+database_name = "m39_db"
+database_id = "62c6f805-d1f9-4fd2-b095-fdc60b255159"
